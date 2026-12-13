@@ -117,18 +117,21 @@ function finish() {
 
 async function share() {
   const message = `I matched all ${ITEMS.length} pictures in ${guesses} guesses. Can you beat that?`;
+  const say = text => $("status").textContent = text;
   try {
-    if (inDiscord) {
-      await ready;
-      const { success } = await sdk.commands.shareLink({ message });
-      $("status").textContent = success ? "Results shared" : "Nothing was shared";
-    } else {
+    if (!inDiscord) {
       await navigator.clipboard.writeText(message);
-      $("status").textContent = "Copied to clipboard (not running in Discord)";
+      return say("Copied to clipboard (not running in Discord)");
     }
+    say("Connecting to Discord...");
+    await Promise.race([ready, new Promise((_, no) =>
+      setTimeout(() => no(new Error("No reply from Discord. Check CLIENT_ID")), 5000))]);
+    say("Opening share window...");
+    const { success } = await sdk.commands.shareLink({ message });
+    say(success ? "Results shared" : "Nothing was shared");
   } catch (err) {
     console.error(err);
-    $("status").textContent = "Couldn't share. Try again.";
+    say("Couldn't share: " + (err.message || JSON.stringify(err)));
   }
 }
 
