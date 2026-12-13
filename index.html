@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Picture match</title>
+<style>
+:root{--bg:#1f2a44;--card:#fdfcf7;--ink:#14182b;--btn:#34436b;--ok:#2f9e63;--no:#d64550;--hi:#ffd166}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:#fff;font:600 16px/1.3 system-ui,sans-serif}
+main{height:100%;display:flex;flex-direction:column;gap:12px;padding:12px}
+header{display:flex;justify-content:space-between}
+#stage{flex:1;min-height:0;background:var(--card);color:var(--ink);border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;text-align:center}
+#picture{width:100%;height:100%;object-fit:contain}
+#names{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-height:35%;overflow:auto}
+button{font:inherit;border:0;border-radius:12px;padding:12px 18px;background:var(--btn);color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid var(--hi)}
+button:disabled{cursor:default}
+button.ok{background:var(--ok)}
+button.no{background:var(--no)}
+#stage button{background:var(--hi);color:var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><span id="score"></span><span id="guesses"></span></header>
+  <section id="stage">
+    <img id="picture" alt="Picture to identify" hidden>
+    <h1 id="message">Match every picture to its name</h1>
+    <button id="play">Play</button>
+    <button id="share" hidden>Share results</button>
+    <p id="status" role="status"></p>
+  </section>
+  <nav id="names"></nav>
+</main>
+<script src="discord-sdk.js"></script>
+<script>
+// Paste your Application ID from the Discord Developer Portal
+const CLIENT_ID = 1581608274711675053;
+
+// Placeholders. Replace img with e.g. "images/cat.png"
+const art = e => "data:image/svg+xml," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="78" font-size="75" text-anchor="middle">${e}</text></svg>`);
+const ITEMS = [["Cat","🐱"],["Dog","🐶"],["Fox","🦊"],["Frog","🐸"],["Owl","🦉"],["Whale","🐳"],["Bee","🐝"],["Crab","🦀"]]
+  .map(([name, e]) => ({ name, img: art(e) }));
+
+const $ = id => document.getElementById(id);
+let pool, current, guesses, locked;
+
+const inDiscord = new URLSearchParams(location.search).has("frame_id");
+let sdk, ready;
+if (inDiscord) {
+  sdk = new DiscordSDKLib.DiscordSDK(CLIENT_ID);
+  ready = sdk.ready();
+}
+
+const shuffle = a => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+function stats() {
+  $("score").textContent = `Matched ${ITEMS.length - pool.length} of ${ITEMS.length}`;
+  $("guesses").textContent = `Guesses: ${guesses}`;
+}
+
+function start() {
+  pool = [...ITEMS]; current = null; guesses = 0; locked = false;
+  $("names").replaceChildren(...shuffle([...ITEMS]).map(item => {
+    const b = document.createElement("button");
+    b.textContent = item.name;
+    b.onclick = () => guess(item, b);
+    return b;
+  }));
+  ["message", "play", "share"].forEach(id => $(id).hidden = true);
+  $("status").textContent = "";
+  $("picture").hidden = false;
+  next();
+}
+
+function next() {
+  const choices = pool.length > 1 ? pool.filter(i => i !== current) : pool;
+  current = choices[Math.floor(Math.random() * choices.length)];
+  $("picture").src = current.img;
+  stats();
+}
+
+function guess(item, button) {
+  if (locked) return;
+  locked = true;
+  guesses++;
+  const right = item === current;
+  button.classList.add(right ? "ok" : "no");
+  if (right) {
+    button.disabled = true;
+    pool = pool.filter(i => i !== current);
+  }
+  stats();
+  setTimeout(() => {
+    button.classList.remove("no");
+    locked = false;
+    pool.length ? next() : finish();
+  }, 700);
+}
+
+function finish() {
+  $("picture").hidden = true;
+  $("message").textContent = `All ${ITEMS.length} matched in ${guesses} guesses`;
+  $("play").textContent = "Play again";
+  ["message", "play", "share"].forEach(id => $(id).hidden = false);
+}
+
+async function share() {
+  const message = `I matched all ${ITEMS.length} pictures in ${guesses} guesses. Can you beat that?`;
+  try {
+    if (inDiscord) {
+      await ready;
+      const { success } = await sdk.commands.shareLink({ message });
+      $("status").textContent = success ? "Results shared" : "Nothing was shared";
+    } else {
+      await navigator.clipboard.writeText(message);
+      $("status").textContent = "Copied to clipboard (not running in Discord)";
+    }
+  } catch (err) {
+    console.error(err);
+    $("status").textContent = "Couldn't share. Try again.";
+  }
+}
+
+$("play").onclick = start;
+$("share").onclick = share;
+</script>
+</body>
+</html>
