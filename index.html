@@ -115,24 +115,17 @@ function finish() {
   ["message", "play", "share"].forEach(id => $(id).hidden = false);
 }
 
-async function share() {
+function share() {
   const message = `I matched all ${ITEMS.length} pictures in ${guesses} guesses. Can you beat that?`;
-  const say = text => $("status").textContent = text;
-  try {
-    if (!inDiscord) {
-      await navigator.clipboard.writeText(message);
-      return say("Copied to clipboard (not running in Discord)");
-    }
-    say("Connecting to Discord...");
-    await Promise.race([ready, new Promise((_, no) =>
-      setTimeout(() => no(new Error("No reply from Discord. Check CLIENT_ID")), 5000))]);
-    say("Opening share window...");
-    const { success } = await sdk.commands.shareLink({ message });
-    say(success ? "Results shared" : "Nothing was shared");
-  } catch (err) {
-    console.error(err);
-    say("Couldn't share: " + (err.message || JSON.stringify(err)));
-  }
+  const box = document.createElement("textarea");
+  box.value = message;
+  document.body.append(box);
+  box.select();
+  const copied = document.execCommand("copy");
+  box.remove();
+  $("status").textContent = copied
+    ? "Copied! Paste it into the channel."
+    : "Copy this into the channel: " + message;
 }
 
 $("play").onclick = start;
